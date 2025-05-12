@@ -7,7 +7,7 @@
 <typesystem package="PySide6.Qt3DInput" doc-package="PySide6.Qt3D" doc-mode="flat"
             namespace-begin="QT_BEGIN_NAMESPACE" namespace-end="QT_END_NAMESPACE">
     <load-typesystem name="Qt3DCore/typesystem_3dcore.xml" generate="no"/>
-    <namespace-type name="Qt3DInput">
+    <namespace-type name="Qt3DInput" generate-using="no">
         <object-type name="QAbstractActionInput"/>
         <object-type name="QAbstractAxisInput"/>
         <object-type name="QAbstractPhysicalDevice"/>
