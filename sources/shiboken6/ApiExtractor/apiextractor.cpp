@@ -49,6 +49,7 @@ struct ApiExtractorOptions
     QString m_typeSystemFileName;
     QFileInfoList m_cppFileNames;
     HeaderPaths m_includePaths;
+    QStringList m_extraCompilerFlags;
     QStringList m_clangOptions;
     QString m_logDirectory;
     LanguageLevel m_languageLevel = LanguageLevel::Default;
@@ -79,6 +80,8 @@ QList<OptionDescription> ApiExtractor::options()
         {u"-isystem<path>"_s, {} },
         {u"system-include-paths="_s + OptionsParser::pathSyntax(),
          u"System include paths used by the C++ parser"_s},
+        {u"extra-compiler-flags="_s + OptionsParser::pathSyntax(),
+         u"Extra flags passed to the C++ parser"_s},
         {u"language-level=, -std=<level>"_s,
          languageLevelDescription()},
     };
@@ -199,6 +202,11 @@ bool ApiExtractorOptionsParser::handleOption(const QString &key, const QString &
         setLanguageLevel(value);
         return true;
     }
+    if (key == u"extra-compiler-flags") {
+        m_options->m_extraCompilerFlags.append(value.split(QDir::listSeparator(),
+                                                           Qt::SkipEmptyParts));
+        return true;
+    }
 
     if (source == OptionSource::ProjectFile) {
         if (key == u"include-path") {
@@ -261,6 +269,11 @@ ApiExtractor::~ApiExtractor()
 HeaderPaths ApiExtractor::includePaths() const
 {
     return d->m_includePaths;
+}
+
+void ApiExtractor::setExtraCompilerFlags(const QStringList &extraCompilerFlags)
+{
+    d->m_extraCompilerFlags = extraCompilerFlags;
 }
 
 void ApiExtractor::setLogDirectory(const QString& logDir)
@@ -336,7 +349,7 @@ bool ApiExtractorPrivate::runHelper(ApiExtractorFlags flags)
         return false;
 
     if (!TypeDatabase::instance()->parseFile(m_typeSystemFileName)) {
-        std::cerr << "Cannot parse file: " << qPrintable(m_typeSystemFileName);
+        std::cerr << "Cannot parse file: " << qPrintable(m_typeSystemFileName) << '\n';
         return false;
     }
 
@@ -383,6 +396,8 @@ bool ApiExtractorPrivate::runHelper(ApiExtractorFlags flags)
         arguments.append(HeaderPath::includeOption(headerPath));
     if (flags.testFlag(ApiExtractorFlag::UsePySideExtensions))
         addPySideExtensions(&arguments);
+    for (const QString &extraCompilerFlag : std::as_const(m_extraCompilerFlags))
+        arguments.append(QFile::encodeName(extraCompilerFlag));
     arguments.append(QFile::encodeName(preprocessedCppFileName));
 
     if (ReportHandler::isDebug(ReportHandler::SparseDebug)) {

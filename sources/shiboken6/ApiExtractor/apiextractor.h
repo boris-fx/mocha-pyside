@@ -45,6 +45,7 @@ public:
     QString typeSystem() const;
     void setCppFileNames(const QFileInfoList &cppFileNames);
     QFileInfoList cppFileNames() const;
+    void setExtraCompilerFlags(const QStringList &extraCompilerFlags);
     HeaderPaths includePaths() const;
     void setLogDirectory(const QString& logDir);
     LanguageLevel languageLevel() const;
