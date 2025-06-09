@@ -75,7 +75,7 @@ static void writeContainerCreationFunc(TextStream &s,
 
     // creation function from C++ reference, used by field accessors
     // which are within extern "C"
-    s << "extern \"C\" PyObject *" << funcName << '(';
+    s << "extern \"C\" static PyObject *" << funcName << '(';
     if (flags.testFlag(ContainerCreationFlag::Const))
         s << "const ";
     s << containerSignature << "* ct)\n{\n" << indent
@@ -101,7 +101,7 @@ static void writeConverterCheckFunc(TextStream &s,
                                     const QString &checkFunction,
                                     const QString &converterFunction)
 {
-    s << "extern \"C\" PythonToCppFunc " << name << "(PyObject *" << PYTHON_ARG << ")\n{\n"
+    s << "extern \"C\" static PythonToCppFunc " << name << "(PyObject *" << PYTHON_ARG << ")\n{\n"
       << indent << "if (" << checkFunction << '(' << PYTHON_ARG << "))\n" << indent
       << "return " << converterFunction << ";\n"
       << outdent << "return {};\n" << outdent << "}\n\n";
@@ -111,7 +111,7 @@ static void writeConverterFunctionHeader(TextStream &s,
                                          const QString &name,
                                          const QString &typeName)
 {
-    s << "extern \"C\" void " << name << "(PyObject *" << PYTHON_ARG << ", void *cppOut)\n{\n"
+    s << "extern \"C\" static void " << name << "(PyObject *" << PYTHON_ARG << ", void *cppOut)\n{\n"
       << indent << "auto *d = ShibokenSequenceContainerPrivate<" << typeName
       << ">::get(" << PYTHON_ARG << ");\n";
 }
@@ -268,7 +268,7 @@ CppGenerator::OpaqueContainerData
 
     // Check function
     result.checkFunctionName = result.name + u"_Check"_s;
-    s << "extern \"C\" int " << result.checkFunctionName << "(PyObject *" << PYTHON_ARG
+    s << "extern \"C\" static int " << result.checkFunctionName << "(PyObject *" << PYTHON_ARG
         << ")\n{\n" << indent << "return " << PYTHON_ARG << " != nullptr && "
         << PYTHON_ARG << " != Py_None && " << PYTHON_ARG << "->ob_type == "
         << typeFName << "();\n" << outdent << "}\n\n";
