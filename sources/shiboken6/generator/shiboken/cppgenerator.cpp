@@ -511,10 +511,12 @@ void CppGenerator::generateIncludes(TextStream &s, const GeneratorContext &class
     // headers
     s << "// default includes\n";
     s << "#include <shiboken.h>\n";
+    s << "#include <threadstatesaver.h>\n";
     if (wrapperDiagnostics()) {
         s << "#include <helper.h>\n";
         cppIncludes << "iostream";
     }
+    s << "#define MODULE_NAMESPACE " << internalNamespaceName() << '\n';
 
     s << '\n' << compilerOptionOptimize() << '\n';
     if (normalClass && usePySideExtensions()) {
@@ -6399,6 +6401,8 @@ bool CppGenerator::finishGeneration()
 )";
     }
 
+    s << "#define MODULE_NAMESPACE " << internalNamespaceName() << '\n';
+
     s << "#include \"" << getModuleHeaderFileName() << '"'  << "\n\n";
     for (const Include &include : includes)
         s << include;
@@ -6430,6 +6434,11 @@ bool CppGenerator::finishGeneration()
         s << '\n';
     }
 
+    s << "namespace MODULE_NAMESPACE" << '\n';
+    s << "{" << '\n';
+    {
+       Indentation indentation(s);
+
     // FIXME PYSIDE-7: Remove backwards compatible structure
     s << "// Current module's type array.\n"
        << "Shiboken::Module::TypeInitStruct *" << cppApiVariableName() << " = nullptr;\n"
@@ -6439,7 +6448,8 @@ bool CppGenerator::finishGeneration()
        << "PyObject *" << pythonModuleObjectName() << " = nullptr;\n"
        << "// Current module's converter array.\n"
        << "SbkConverter **" << convertersVariableName() << " = nullptr;\n\n";
-
+    }
+    s << "}" << '\n';
     const CodeSnipList snips = moduleEntry->codeSnips();
 
     // module inject-code native/beginning
@@ -6450,7 +6460,7 @@ bool CppGenerator::finishGeneration()
         QString iType = cppApiVariableName() + "[i].type"_L1;
         QString iName = cppApiVariableName() + "[i].fullName"_L1;
 
-        s << "void cleanTypesAttributes() {\n" << indent
+        s << "static void cleanTypesAttributes() {\n" << indent
             << "static PyObject *attrName = Shiboken::PyName::qtStaticMetaObject();\n"
             << "const int imax = SBK_" << moduleName() << "_IDX_COUNT;\n"
             << "for (int i = 0; i < imax && " << iName << " != nullptr; ++i) {\n" << indent
@@ -6459,6 +6469,14 @@ bool CppGenerator::finishGeneration()
             << "PyObject_SetAttr(pyType, attrName, Py_None);\n" << outdent
             << outdent << "}\n" << outdent << "}\n\n";
     }
+
+    s << "namespace " << internalNamespaceName() << '\n';
+    s << "{" << '\n';
+    {
+       Indentation indentation(s);
+       s << "stdExceptionTranslator setPythonError = nullptr;" << "\n";
+    }
+    s << "}" << '\n';
 
     s << "// Global functions "
         << "------------------------------------------------------------\n"
@@ -6490,12 +6508,18 @@ bool CppGenerator::finishGeneration()
     }
 
     const QStringList &requiredModules = typeDb->requiredTargetImports();
+    s << "namespace " << internalNamespaceName() << '\n';
+    s << "{" << '\n';
+    {
+        Indentation indentation(s);
     if (!requiredModules.isEmpty())
         s << "// Required modules' type and converter arrays.\n";
     for (const QString &requiredModule : requiredModules) {
         s << "Shiboken::Module::TypeInitStruct *" << cppApiVariableName(requiredModule) << ";\n"
             << "SbkConverter **" << convertersVariableName(requiredModule) << ";\n";
     }
+    }
+    s << "}" << "\n\n";
 
     s << "\n// Module initialization "
         << "------------------------------------------------------------\n";
@@ -6561,6 +6585,9 @@ bool CppGenerator::finishGeneration()
     const QString globalModuleVar = pythonModuleObjectName();
     s << "extern \"C\" LIBSHIBOKEN_EXPORT PyObject *PyInit_"
         << moduleName() << "()\n{\n" << indent;
+
+    s << "using MODULE_NAMESPACE::" << globalModuleVar << ";\n";
+
     // Guard against repeated invocation
     s << "if (" << globalModuleVar << " != nullptr)\n"
         << indent << "return " << globalModuleVar << ";\n" << outdent;
