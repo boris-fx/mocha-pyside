@@ -19,6 +19,7 @@ from shibokensupport.signature.mapping import (type_map, type_map_tuple, update_
 from shibokensupport.signature.lib.tool import build_brace_pattern
 from shibokensupport.signature import make_snake_case_name
 
+_WARN  = False
 _DEBUG = False
 LIST_KEYWORDS = False
 
@@ -268,11 +269,12 @@ def _resolve_value(thing, valtype, line):
     # Still not found. Look into the imported modules.
     if res := get_from_another_module(thing):
         return res
-    warnings.warn(f"""pyside_type_init:_resolve_value
+    if _WARN:
+        warnings.warn(f"""pyside_type_init:_resolve_value
 
-        UNRECOGNIZED:   {thing!r}
-        OFFENDING LINE: {line!r}
-        """, RuntimeWarning)
+            UNRECOGNIZED:   {thing!r}
+            OFFENDING LINE: {line!r}
+            """, RuntimeWarning)
     return thing
 
 
@@ -384,11 +386,12 @@ def _resolve_type(thing, line, level, var_handler, func_name=None):
         try:
             return eval(result, globals(), namespace)
         except Exception:
-            warnings.warn(f"""pyside_type_init:_resolve_type
+            if _WARN:
+                warnings.warn(f"""pyside_type_init:_resolve_type
 
-                UNRECOGNIZED:   {result!r}
-                OFFENDING LINE: {line!r}
-                """, RuntimeWarning)
+                    UNRECOGNIZED:   {result!r}
+                    OFFENDING LINE: {line!r}
+                    """, RuntimeWarning)
     return _resolve_value(thing, None, line)
 
 
