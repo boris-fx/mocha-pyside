@@ -1711,9 +1711,9 @@ default:
     break;
 }
 
-auto converterO = converterForQtType(cppInRef.typeName());
+auto converterO = converterForQtType(%in.typeName());
 if (converterO.has_value())
-    return converterO.value().toPython(cppInRef.data());
+    return converterO.value().toPython(%in.data());
 
 PyErr_Format(PyExc_RuntimeError, "Can't find converter for '%s'.", %in.typeName());
 return nullptr;
