@@ -98,6 +98,13 @@ struct pyTypeGetSlot
     const QAnyStringView m_slot;
 };
 
+enum class QtRegisterMetaType
+{
+   None, Pointer, Value
+};
+
+QtRegisterMetaType qtMetaTypeRegistration(const AbstractMetaClassCPtr& c);
+
 TextStream &operator<<(TextStream &str, const pyTypeGetSlot &p)
 {
     str << "reinterpret_cast<" << p.m_funcType << ">(PepType_GetSlot("
@@ -1963,6 +1970,15 @@ void CppGenerator::writeConverterRegister(TextStream &s, const AbstractMetaClass
         s << registerConverterName(classContext.wrapperName(), {},
                                    registerConverterName::TypeId);
     }
+
+    auto metaTypeRegistration = qtMetaTypeRegistration(metaClass);
+    if (metaTypeRegistration != QtRegisterMetaType::None) {
+       s << "// Register the converter for QMetaType::name()\n"
+          << "const QMetaType metaType = QMetaType::fromType<" << qualifiedCppNameInvocation << ">();\n"
+          << "Shiboken::Conversions::registerConverterName(converter, metaType.name());\n";
+    }
+
+    s << '\n';
 
     if (!typeEntry->isValue() && !typeEntry->isSmartPointer())
         return;
@@ -5908,11 +5924,6 @@ void CppGenerator::writeStaticFieldInitialization(TextStream &s,
     }
     s << "return type;\n" << outdent << "}\n";
 }
-
-enum class QtRegisterMetaType
-{
-    None, Pointer, Value
-};
 
 static bool hasQtMetaTypeRegistrationSpec(const AbstractMetaClassCPtr &c)
 {
