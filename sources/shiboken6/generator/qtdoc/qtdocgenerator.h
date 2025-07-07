@@ -7,6 +7,7 @@
 #include <QtCore/QMap>
 #include <QtCore/QScopedPointer>
 
+#include "abstractmetafunction.h"
 #include "generator.h"
 #include "documentation.h"
 #include <optionsparser.h>
@@ -98,6 +99,11 @@ private:
                          const GeneratorDocumentation &doc,
                          const AbstractMetaClassCPtr &cppClass,
                          QtXmlToSphinxImages *images) const;
+
+    void writePropertyList(TextStream &s, const AbstractMetaClassCPtr &cppClass);
+    void writeProperty(TextStream &s, const AbstractMetaClassCPtr &cppClass,
+                       const struct TypeSystemProperty &prop,
+                       QtXmlToSphinxImages *images) const;
     void writeParameterType(TextStream &s, const AbstractMetaClassCPtr &cppClass,
                             const AbstractMetaArgument &arg) const;
     void writeFormattedText(TextStream &s, const DocModification &mod,
@@ -130,6 +136,10 @@ private:
     void writeModuleDocumentation();
     void writeGlobals(const QString &package, const QString &fileName,
                       const DocPackage &docPackage);
+    void writeModuleDescription(TextStream &s, const TypeSystemTypeEntryCPtr &typesystemEntry,
+                                QtXmlToSphinxImages *images) const;
+    bool writeGlobalFunctions(const TypeSystemTypeEntryCPtr &typesystemEntry,
+                              const QString &outputDir) const;
     void writeAdditionalDocumentation() const;
     bool writeInheritanceFile();
     static ResolvedDocImage resolveImage(const QtXmlToSphinxImage &image,

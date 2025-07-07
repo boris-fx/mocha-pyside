@@ -22,6 +22,8 @@
 #include <propertyspec.h>
 #include <reporthandler.h>
 #include <textstream.h>
+#include <typesystemtypeentry.h>
+#include <typesystem.h>
 #include <typedatabase.h>
 #include <functiontypeentry.h>
 #include <enumtypeentry.h>
@@ -46,6 +48,7 @@
 #include <algorithm>
 #include <limits>
 #include <unordered_set>
+#include <map>
 
 using namespace Qt::StringLiterals;
 
@@ -152,6 +155,9 @@ static bool shouldSkip(const AbstractMetaFunctionCPtr &func)
     // Search a const clone (QImage::bits() vs QImage::bits() const)
     if (func->isConstant())
         return false;
+
+    if (!func->ownerClass())
+       return false;
 
     const AbstractMetaArgumentList funcArgs = func->arguments();
     const auto &ownerFunctions = func->ownerClass()->functions();
@@ -545,7 +551,7 @@ void QtDocGenerator::doGenerateClass(TextStream &s, const QString &targetDir,
 
     if (!doc.allFunctions.isEmpty() || !doc.properties.isEmpty()) {
         s << '\n' << headline("Synopsis");
-        writePropertyToc(s, doc);
+        //writePropertyToc(s, doc);
         writeFunctionToc(s, u"Methods"_s, doc.tocNormalFunctions);
         writeFunctionToc(s, u"Virtual methods"_s, doc.tocVirtuals);
         writeFunctionToc(s, u"Slots"_s, doc.tocSlotFunctions);
@@ -553,12 +559,14 @@ void QtDocGenerator::doGenerateClass(TextStream &s, const QString &targetDir,
         writeFunctionToc(s, u"Static functions"_s, doc.tocStaticFunctions);
     }
 
-    s << "\n.. note::\n"
-         "    This documentation may contain snippets that were automatically\n"
-         "    translated from C++ to Python. We always welcome contributions\n"
-         "    to the snippet translation. If you see an issue with the\n"
-         "    translation, you can also let us know by creating a ticket on\n"
-         "    https:/bugreports.qt.io/projects/PYSIDE\n\n";
+    writePropertyList(s, metaClass);
+
+    //s << "\n.. note::\n"
+    //     "    This documentation may contain snippets that were automatically\n"
+    //     "    translated from C++ to Python. We always welcome contributions\n"
+    //     "    to the snippet translation. If you see an issue with the\n"
+    //     "    translation, you can also let us know by creating a ticket on\n"
+    //     "    https:/bugreports.qt.io/projects/PYSIDE\n\n";
 
     s << '\n' << headline("Detailed Description") << ".. _More:\n";
 
@@ -574,7 +582,79 @@ void QtDocGenerator::doGenerateClass(TextStream &s, const QString &targetDir,
 
     writeFunctions(s, doc.allFunctions, metaClass, scope, &parsedImages);
 
+    for (const auto &prop : metaClass->typeEntry()->properties()) {
+        s << ".. attribute:: ";
+        writeProperty(s, metaClass, prop, &parsedImages);
+    }
+
     copyParsedImages(parsedImages, {sourceFile}, targetDir);
+}
+
+
+void QtDocGenerator::writePropertyList(TextStream &s, const AbstractMetaClassCPtr &cppClass)
+{
+    const auto &props = cppClass->typeEntry()->properties();
+    if (props.isEmpty())
+        return;
+
+    QStringList propList;
+    for (const auto &prop : props) {
+        QString propStr = u"property :attr:`"_s + prop.name + u'<'
+            + cppClass->qualifiedCppName() + u'.' + prop.name + u">` ["_s
+            + (prop.write.isEmpty() ? u"read-only"_s : u"read-write"_s) + u"] of "_s
+            + (prop.type.isEmpty() ? u"unknown type"_s : prop.type);
+        propList.append(propStr);
+    }
+    propList.sort();
+    s << headline(u"Properties"_s, '^')
+        << ".. container:: property_list\n\n";
+    {
+        Indentation indentation(s);
+        for (const QString &prop : std::as_const(propList))
+            s << "* " << prop << '\n';
+        s << "\n\n";
+    }
+}
+
+void QtDocGenerator::writeProperty(TextStream &s, const AbstractMetaClassCPtr &cppClass,
+                                   const TypeSystemProperty &prop,
+                                   QtXmlToSphinxImages *images) const
+{
+    s << cppClass->qualifiedCppName() << '.' << prop.name << "\n\n\n";
+    {
+        Indentation indentation(s);
+        s << ":type: " << (prop.type.isEmpty() ? u"unknown type"_s : prop.type) << '\n'
+            << ":access: " << (prop.write.isEmpty() ? "read-only" : "read-write") << ' ';
+
+        DocModificationList prependDocs, appendDocs, replaceDocs;
+        const auto &typeEntry = cppClass->typeEntry();
+        const auto modifications = typeEntry->docModifications()
+                                   + typeEntry->functionDocModifications();
+        const QString scope = classScope(cppClass);
+        for (const DocModification &mod : modifications) {
+            // TODO: add property mark to property signature
+            if (mod.signature() != prop.name)
+                continue;
+            switch (mod.mode()) {
+            case TypeSystem::DocModificationAppend:
+                appendDocs.append(mod);
+                break;
+            case TypeSystem::DocModificationPrepend:
+                prependDocs.append(mod);
+                break;
+            case TypeSystem::DocModificationReplace:
+                replaceDocs.append(mod);
+                break;
+            default:
+                break;
+            }
+        }
+
+        const auto &toWrite = replaceDocs.isEmpty() ? prependDocs + appendDocs : replaceDocs;
+        for (const auto &mod : toWrite)
+            writeFormattedText(s, mod.code(), mod.format(), scope, images);
+    }
+    s << "\n\n";
 }
 
 void QtDocGenerator::writeFunctionToc(TextStream &s, const QString &title,
@@ -617,9 +697,9 @@ void QtDocGenerator::writeProperties(TextStream &s,
                                      const AbstractMetaClassCPtr &cppClass,
                                      QtXmlToSphinxImages *images) const
 {
-    s << "\n.. note:: Properties can be used directly when "
-        << "``from __feature__ import true_property`` is used or via accessor "
-        << "functions otherwise.\n\n";
+    //s << "\n.. note:: Properties can be used directly when "
+    //    << "``from __feature__ import true_property`` is used or via accessor "
+    //    << "functions otherwise.\n\n";
 
     const QString scope = classScope(cppClass);
     for (const auto &prop : doc.properties) {
@@ -630,7 +710,8 @@ void QtDocGenerator::writeProperties(TextStream &s,
             writeFormattedText(s, prop.documentation.detailed(), DocumentationFormat::Native,
                                scope, images);
         }
-        s << "**Access functions:**\n";
+        if (prop.getter || prop.setter || prop.reset || prop.notify)
+            s << "**Access functions:**\n";
         if (prop.getter)
             s << " * " << functionRef(prop.getter->name()) << '\n';
         if (prop.setter)
@@ -942,7 +1023,7 @@ void QtDocGenerator::writeParameterType(TextStream &s,
                                         const AbstractMetaClassCPtr &cppClass,
                                         const AbstractMetaArgument &arg) const
 {
-    s << ":param " << arg.name() << ": "
+    s << ":type " << arg.name() << ": "
       << translateToPythonType(arg.type(), cppClass) << '\n';
 }
 
@@ -1241,6 +1322,118 @@ static bool imagesFromRstDocs(const QByteArray &rstDoc, const QString &scope,
     return result;
 }
 
+// Writes module level documentation (not module level functions)
+void QtDocGenerator::writeModuleDescription(TextStream &s,
+                                            const TypeSystemTypeEntryCPtr &typesystemEntry,
+                                            QtXmlToSphinxImages *images) const
+{
+    if (!typesystemEntry)
+        return;
+
+    DocModificationList prependDocs, appendDocs, replaceDocs;
+    const auto docModifications = typesystemEntry->docModifications();
+    for (const DocModification &mod : docModifications) {
+        if (!mod.signature().isEmpty())
+            continue;   // skip functions
+        switch (mod.mode()) {
+        case TypeSystem::DocModificationAppend:
+            appendDocs.append(mod);
+            break;
+        case TypeSystem::DocModificationPrepend:
+            prependDocs.append(mod);
+            break;
+        case TypeSystem::DocModificationReplace:
+            replaceDocs.append(mod);
+            break;
+        default:
+            break;
+        }
+    }
+
+    const auto &toWrite = replaceDocs.isEmpty() ? prependDocs + appendDocs : replaceDocs;
+    for (const auto &mod : toWrite)
+        writeFormattedText(s, mod.code(), mod.format(), {}, images);
+}
+
+bool QtDocGenerator::writeGlobalFunctions(const TypeSystemTypeEntryCPtr &typesystemEntry,
+                                          const QString &outputDir) const
+{
+    struct FunctionMapLess
+    {
+        bool operator()(const AbstractMetaFunctionCPtr &lhs,
+                        const AbstractMetaFunctionCPtr &rhs) const
+        {
+            return *lhs < *rhs;
+        }
+    };
+
+    using GlobalFunctionMap = std::map<AbstractMetaFunctionCPtr, DocModification, FunctionMapLess>;
+
+    if (!typesystemEntry)
+        return false;
+
+    const auto &allGlobalFuncs = api().globalFunctions();
+    if (allGlobalFuncs.isEmpty())
+        return false;
+
+    const QString typesystemEntryName = typesystemEntry->entryName();
+
+    GlobalFunctionMap moduleFunctions;
+    for (const auto &function : allGlobalFuncs) {
+        if (shouldSkip(function))
+            continue;
+        const DocModificationList docModifications = function->addedFunctionDocModifications();
+        if (docModifications.isEmpty())
+            continue;
+        Q_ASSERT(docModifications.size() == 1); // TODO: Handle multiple mods
+        if (docModifications.constFirst().package() != typesystemEntryName)
+            continue;
+        for (const auto &mod : docModifications) {
+            if (mod.signature() == function->minimalSignature()) {
+                moduleFunctions.insert_or_assign(function, mod);
+                break;
+            }
+        }
+    }
+
+    if (moduleFunctions.empty())
+        return false;
+
+    QtXmlToSphinxImages parsedImages;
+    FileOut foutput(outputDir + u"/GlobalFunctions.rst"_s);
+    TextStream &fs = foutput.stream;
+    // Header
+    fs << ".. module:: " << typesystemEntryName << "\n\n"
+        << headline(u"Global functions"_s, '*')
+        << ".. container:: function_list\n\n";
+    {
+        Indentation indentation(fs);
+        // Function list
+        for (const auto &it : moduleFunctions) {
+            fs << "* :func:`" << typesystemEntryName << '.'
+                << getFuncName(it.first) << "`\n";
+        }
+    }
+    fs << "\n\n" << headline(u"Detailed Description"_s);
+
+    // Function details
+    for (const auto &it : moduleFunctions) {
+        const AbstractMetaFunctionCPtr &function = it.first;
+        const DocModification &mod = it.second;
+
+        fs << ".. function:: " << typesystemEntryName << '.' << getFuncName(function)
+            << formatArgs(function) << '\n';
+
+        Indentation indentation(fs);
+        writeFunctionParametersType(fs, {}, function);
+
+        Indentation indentation2(fs);
+        writeFormattedText(fs, mod.code(), mod.format(), {}, &parsedImages);
+    }
+    foutput.done();
+    return true;
+}
+
 void QtDocGenerator::writeModuleDocumentation()
 {
     auto *typeDb = TypeDatabase::instance();
@@ -1263,12 +1456,14 @@ void QtDocGenerator::writeModuleDocumentation()
         s << ".. module:: " << title << "\n\n" << headline(title, '*');
 
         // Store the it.key() in a QString so that it can be stripped off unwanted
-        // information when neeeded. For example, the RST files in the extras directory
+        // information when needed. For example, the RST files in the extras directory
         // doesn't include the PySide# prefix in their names.
         QString moduleName = it.key();
         const auto lastIndex = moduleName.lastIndexOf(u'.');
         if (lastIndex >= 0)
             moduleName.remove(0, lastIndex + 1);
+
+        writeModuleDescription(s, typeSystemEntry, &parsedImages);
 
         // Search for extra-sections
         QStringList extraTocEntries;
@@ -1288,6 +1483,8 @@ void QtDocGenerator::writeModuleDocumentation()
                 readExtraDoc(fi, moduleName, outputDir, &docPackage, &extraTocEntries);
         }
 
+        const bool wroteGlobals = writeGlobalFunctions(typeSystemEntry, outputDir);
+
         removeExtraDocs(extraTocEntries, &docPackage.globalFunctions);
         const bool hasGlobals = !docPackage.globalFunctions.isEmpty()
                                 || !docPackage.globalEnums.isEmpty();
@@ -1296,6 +1493,8 @@ void QtDocGenerator::writeModuleDocumentation()
         s << ".. container:: hide\n\n" << indent
             << ".. toctree::\n" << indent
             << ":maxdepth: 1\n\n";
+        if (wroteGlobals)
+            s << "GlobalFunctions.rst" << '\n';
         if (hasGlobals)
             s << globalsPage << '\n';
         for (const auto &e : std::as_const(docPackage.classPages)) {
