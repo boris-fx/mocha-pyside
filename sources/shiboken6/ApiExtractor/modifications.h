@@ -156,7 +156,8 @@ public:
         Rename =                0x2000,
         Deprecated =            0x4000,
         Undeprecated =          0x8000,
-        ReplaceExpression =    0x10000
+        ReplaceExpression =    0x10000,
+        SkippedForDoc =        0x20000
     };
 
     Q_DECLARE_FLAGS(Modifiers, ModifierFlag);
@@ -202,7 +203,12 @@ public:
 
     bool isDeprecated() const
     {
-        return modifiers().testFlag(Deprecated);
+       return modifiers().testFlag(Deprecated);
+    }
+
+    bool isSkippedForDoc() const
+    {
+       return modifiers().testFlag(SkippedForDoc);
     }
 
     bool isRenameModifier() const
@@ -335,10 +341,19 @@ public:
     DocumentationEmphasis emphasis() const { return m_emphasis; }
     void setEmphasis(DocumentationEmphasis newEmphasis) { m_emphasis = newEmphasis; }
 
+    QString package() const
+    {
+       return m_package;
+    }
+    void setPackage(QString packageName)
+    {
+       m_package = packageName;
+    }
 private:
     QString m_code;
     QString m_xpath;
     QString m_signature;
+    QString m_package;
     TypeSystem::DocModificationMode m_mode = TypeSystem::DocModificationXPathReplace;
     DocumentationFormat m_format = DocumentationFormat::Native;
     DocumentationEmphasis m_emphasis = DocumentationEmphasis::None;

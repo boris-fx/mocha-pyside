@@ -236,7 +236,7 @@ void Generator::setOutputDirectory(const QString &outDir)
 
 QString Generator::directoryForContext(const GeneratorContext &context) const
 {
-    return m_d->outDir + u'/'
+    return QDir::toNativeSeparators(m_d->outDir) + u'/'
         + subDirectoryForPackage(context.metaClass()->typeEntry()->targetLangPackage());
 }
 
@@ -296,6 +296,7 @@ bool Generator::generate()
         const auto context = contexts.takeFirst();
         const QString targetDirectory = directoryForContext(context);
         FileOut fileOut(targetDirectory + u'/' + fileNameForContext(context));
+        qCDebug(lcShiboken).noquote().nospace() << "Generating file " << fileOut.filePath();
         generateClass(fileOut.stream, targetDirectory, context, &contexts);
         fileOut.done();
     }
@@ -306,6 +307,7 @@ bool Generator::generate()
             const auto context = contextForSmartPointer(smp.specialized, smp.type, smp.pointee);
             const QString targetDirectory = directoryForContext(context);
             FileOut fileOut(targetDirectory + u'/' + fileNameForContext(context));
+            qCDebug(lcShiboken).noquote().nospace() << "Generating file " << fileOut.filePath();
             generateSmartPointerClass(fileOut.stream, targetDirectory, context);
             fileOut.done();
         }

@@ -123,6 +123,7 @@ constexpr auto virtualSlotAttribute = "virtual-slot"_L1;
 constexpr auto visibleAttribute = "visible"_L1;
 constexpr auto enumIdentifiedByValueAttribute = "identified-by-value"_L1;
 constexpr auto subModuleOfAttribute = "submodule-of"_L1;
+constexpr auto skipForDocAttribute = "skip-for-doc"_L1;
 
 constexpr auto noAttributeValue = "no"_L1;
 constexpr auto yesAttributeValue = "yes"_L1;
@@ -804,6 +805,8 @@ bool TypeSystemParser::parseXml(ConditionalStreamReader &reader)
         QFileInfo fi(fileName);
         m_currentPath = fi.absolutePath();
         m_currentFile = fi.absoluteFilePath();
+        qCDebug(lcShiboken).noquote().nospace()
+            << "Parsing XML file " << QDir::toNativeSeparators(fileName);
     }
     m_entityResolver.reset(new TypeSystemEntityResolver(m_currentPath));
     reader.setEntityResolver(m_entityResolver.data());
@@ -885,6 +888,9 @@ bool TypeSystemParser::endElement(StackElement element)
                 for (auto &toNative : toNatives)
                     toNative.setSourceType(m_context->db->findType(toNative.sourceTypeName()));
             }
+            Q_ASSERT(top->entry);
+            if (top->entry)
+                top->entry->setDocModification(top->docModifications);
         }
         purgeEmptyCodeSnips(&std::static_pointer_cast<TypeSystemTypeEntry>(top->entry)->codeSnips());
         break;
@@ -2025,9 +2031,11 @@ bool TypeSystemParser::parseInjectDocumentation(const ConditionalStreamReader &,
     const bool validParent = isTypeEntry(topElement)
         || topElement == StackElement::ModifyFunction
         || topElement == StackElement::ModifyField
+        || topElement == StackElement::Property
+        || topElement == StackElement::Root
         || isAddFunction;
     if (!validParent) {
-        m_error = u"inject-documentation must be inside modify-function, add-function"
+        m_error = u"inject-documentation must be inside modify-function, add-function, "
                    "modify-field or other tags that creates a type"_s;
         return false;
     }
@@ -2079,6 +2087,7 @@ bool TypeSystemParser::parseInjectDocumentation(const ConditionalStreamReader &,
             return false;
         mod.setCode(snippetOptional.value().content);
     }
+    mod.setPackage(m_defaultPackage);
     auto &top = m_contextStack.top();
     if (isAddFunction)
         top->addedFunctions.last()->addDocModification(mod);
@@ -2093,7 +2102,8 @@ bool TypeSystemParser::parseModifyDocumentation(const ConditionalStreamReader &,
 {
     const bool validParent = isTypeEntry(topElement)
         || topElement == StackElement::ModifyFunction
-        || topElement == StackElement::ModifyField;
+        || topElement == StackElement::ModifyField
+        || topElement == StackElement::Property;
     if (!validParent) {
         m_error = u"modify-documentation must be inside modify-function, "
                    "modify-field or other tags that creates a type"_s;
@@ -2782,6 +2792,7 @@ bool TypeSystemParser::parseProperty(const ConditionalStreamReader &, StackEleme
         return false;
     }
     std::static_pointer_cast<ComplexTypeEntry>(m_contextStack.top()->entry)->addProperty(property);
+    m_currentSignature = property.name;
     return true;
 }
 
@@ -2867,6 +2878,7 @@ bool TypeSystemParser::parseModifyFunction(const ConditionalStreamReader &reader
     QString access;
     bool removed = false;
     QString rename;
+    bool skipForDoc = false;
     for (auto i = attributes->size() - 1; i >= 0; --i) {
         const auto name = attributes->at(i).qualifiedName();
         if (name == signatureAttribute) {
@@ -2880,6 +2892,9 @@ bool TypeSystemParser::parseModifyFunction(const ConditionalStreamReader &reader
         } else if (name == virtualSlotAttribute || name == threadAttribute) {
             qCWarning(lcShiboken, "%s",
                       qPrintable(msgUnimplementedAttributeWarning(reader, name)));
+        } else if (name == skipForDocAttribute()) {
+           skipForDoc = convertBoolean(attributes->takeAt(i).value(),
+              skipForDocAttribute(), false);
         }
     }
 
@@ -2906,6 +2921,9 @@ bool TypeSystemParser::parseModifyFunction(const ConditionalStreamReader &reader
         return false;
     mod.setOriginalSignature(originalSignature);
     m_currentSignature = signature;
+
+    if (skipForDoc)
+       mod.setModifierFlag(FunctionModification::SkippedForDoc);
 
     if (!access.isEmpty()) {
         const auto modifierFlagOpt = modifierFromAttribute(access);
