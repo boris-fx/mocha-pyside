@@ -2892,9 +2892,9 @@ bool TypeSystemParser::parseModifyFunction(const ConditionalStreamReader &reader
         } else if (name == virtualSlotAttribute || name == threadAttribute) {
             qCWarning(lcShiboken, "%s",
                       qPrintable(msgUnimplementedAttributeWarning(reader, name)));
-        } else if (name == skipForDocAttribute()) {
+        } else if (name == skipForDocAttribute) {
            skipForDoc = convertBoolean(attributes->takeAt(i).value(),
-              skipForDocAttribute(), false);
+              skipForDocAttribute, false);
         }
     }
 
