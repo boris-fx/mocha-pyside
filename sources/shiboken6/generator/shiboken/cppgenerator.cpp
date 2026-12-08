@@ -6649,7 +6649,7 @@ bool CppGenerator::finishGeneration()
         if (usePySideExtensions())
             s << "QT_WARNING_PUSH\nQT_WARNING_DISABLE_DEPRECATED\n";
         s << "// The backward compatible alias with upper case indexes.\n"
-            << cppApiVariableNameOld() << " = reinterpret_cast<PyTypeObject **>(cppApi);\n";
+            << "MODULE_NAMESPACE::" << cppApiVariableNameOld() << " = reinterpret_cast<PyTypeObject **>(cppApi);\n";
         if (usePySideExtensions())
             s << "QT_WARNING_POP\n";
         s << '\n';
